@@ -1,0 +1,1050 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FaceFit AI | Glasses Match Tool</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils"></script>
+
+  <style>
+    :root {
+      --bg-1: #fff7ef;
+      --bg-2: #ffe3cd;
+      --ink: #1c1a19;
+      --muted: #655e58;
+      --card: #ffffff;
+      --line: #ecd7c4;
+      --accent: #ef5b2a;
+      --accent-2: #ff8a3d;
+      --ok: #1f9d59;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 20% 10%, #fff4c7 0, transparent 42%),
+        radial-gradient(circle at 80% 0%, #ffd7b6 0, transparent 36%),
+        linear-gradient(160deg, var(--bg-1), var(--bg-2));
+      min-height: 100vh;
+      padding: 14px;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 460px;
+      margin: 0 auto;
+    }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 14px;
+      box-shadow: 0 8px 20px rgba(80, 45, 20, 0.08);
+      margin-bottom: 12px;
+    }
+
+    .hero-title {
+      margin: 2px 0 8px;
+      font-size: 30px;
+      line-height: 1.08;
+      letter-spacing: -0.4px;
+    }
+
+    .hero-sub {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .trust-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .chip {
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: #fff6ec;
+      border: 1px solid #f3d8bf;
+      font-size: 12px;
+      font-weight: 700;
+      color: #6e3b20;
+    }
+
+    .camera-wrap {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+
+    video,
+    canvas {
+      width: 100%;
+      border-radius: 14px;
+      border: 1px solid var(--line);
+      background: #120f0e;
+    }
+
+    .analyze-btn {
+      width: 100%;
+      border: 0;
+      border-radius: 14px;
+      padding: 14px;
+      font-size: 16px;
+      font-weight: 800;
+      cursor: pointer;
+      color: white;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      box-shadow: 0 8px 20px rgba(239, 91, 42, 0.34);
+    }
+
+    .result-head {
+      font-size: 20px;
+      font-weight: 800;
+      margin: 0 0 8px;
+    }
+
+    .result-meta {
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 8px;
+      line-height: 1.45;
+    }
+
+    .confidence {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ok);
+    }
+
+    .urgent {
+      margin: 8px 0 0;
+      font-size: 12px;
+      font-weight: 700;
+      color: #8a310d;
+      background: #ffe9d8;
+      border: 1px solid #ffc89f;
+      border-radius: 10px;
+      padding: 6px 8px;
+      display: inline-block;
+    }
+
+    .rec-title {
+      font-size: 18px;
+      margin: 0 0 10px;
+      font-weight: 800;
+    }
+
+    /* ── Comparison section ── */
+    .compare-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .compare-card {
+      border-radius: 14px;
+      padding: 14px 10px;
+      text-align: center;
+    }
+
+    .compare-card.bad {
+      background: #fff0f0;
+      border: 1.5px solid #fca5a5;
+    }
+
+    .compare-card.good {
+      background: #f0fff4;
+      border: 1.5px solid #86efac;
+    }
+
+    .compare-verdict {
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    .compare-card.bad .compare-verdict  { color: #dc2626; }
+    .compare-card.good .compare-verdict { color: #16a34a; }
+
+    .frame-icon {
+      width: 52px;
+      height: 26px;
+      border: 3px solid;
+      margin: 0 auto 10px;
+    }
+
+    .compare-card.bad  .frame-icon { border-color: #dc2626; }
+    .compare-card.good .frame-icon { border-color: #16a34a; }
+
+    .frame-icon.shape-round    { border-radius: 50%; }
+    .frame-icon.shape-rect     { border-radius: 4px; }
+    .frame-icon.shape-oval     { border-radius: 40%; }
+    .frame-icon.shape-tall     { width: 36px; height: 40px; border-radius: 35%; }
+    .frame-icon.shape-wide     { width: 72px; height: 24px; border-radius: 50%; }
+    .frame-icon.shape-cateye   { border-radius: 50% 50% 20% 20%; transform: rotate(-7deg); }
+    .frame-icon.shape-browline { border-radius: 4px 4px 50% 50%; }
+
+    .compare-frame-name {
+      font-size: 13px;
+      font-weight: 800;
+      margin-bottom: 5px;
+      line-height: 1.2;
+    }
+
+    .compare-reason {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+
+    .rec-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+
+    /* ── Base card ── */
+    .rec-card {
+      position: relative;
+      border: 1.5px solid var(--line);
+      border-radius: 16px;
+      padding: 16px;
+      background: #fff;
+    }
+
+    /* ── Best Match highlight ring ── */
+    .rec-card.best-match {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(239,91,42,0.14);
+      background: linear-gradient(160deg, #fff9f5, #fff);
+    }
+
+    .best-match-crown {
+      position: absolute;
+      top: -13px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      color: #fff;
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      padding: 4px 14px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    /* ── Trust label row ── */
+    .trust-labels {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .trust-label {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 4px 9px;
+      border-radius: 999px;
+    }
+
+    .trust-label.ai {
+      color: #1a4fad;
+      background: #deeaff;
+      border: 1px solid #adc6f7;
+    }
+
+    .trust-label.fit {
+      color: #166534;
+      background: #dcfce7;
+      border: 1px solid #a7efbf;
+    }
+
+    .trust-label.pop {
+      color: #8a310d;
+      background: #ffe3cf;
+      border: 1px solid #ffc69d;
+    }
+
+    .rec-card h4 {
+      margin: 0 0 5px;
+      font-size: 17px;
+      font-weight: 800;
+      line-height: 1.2;
+    }
+
+    .rec-card-img {
+      width: calc(100% + 32px);
+      margin: -16px -16px 14px;
+      height: 170px;
+      object-fit: cover;
+      border-radius: 14px 14px 0 0;
+      display: block;
+    }
+
+    .rec-benefit {
+      margin: 0 0 14px;
+      font-size: 14px;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+
+    /* ── CTA buttons ── */
+    .style-btn,
+    .cta-btn {
+      width: 100%;
+      text-decoration: none;
+      display: inline-block;
+      text-align: center;
+      border-radius: 14px;
+      padding: 15px 12px;
+      font-weight: 900;
+      border: none;
+      cursor: pointer;
+      font-size: 16px;
+      letter-spacing: 0.01em;
+      line-height: 1;
+    }
+
+    .style-btn {
+      background: #201a17;
+      color: #fff;
+    }
+
+    .rec-card.best-match .style-btn {
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      box-shadow: 0 6px 16px rgba(239,91,42,0.30);
+    }
+
+    .cta-stack {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .cta-btn.main {
+      color: #fff;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      box-shadow: 0 8px 18px rgba(239, 91, 42, 0.28);
+    }
+
+    .cta-btn.alt {
+      color: #201a17;
+      background: #ffe8d5;
+      border: 1px solid #ffc59a;
+    }
+
+    .foot-note {
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    @media (min-width: 720px) {
+      .app {
+        max-width: 780px;
+      }
+
+      .camera-wrap {
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .rec-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <main class="app">
+    <section class="panel">
+      <h1 class="hero-title">Find Sunglasses That Actually Suit Your Face</h1>
+      <p class="hero-sub">Free AI scan that gives your best frame matches in seconds.</p>
+      <div class="trust-row">
+        <span class="chip">Used by 10,000+ users</span>
+        <span class="chip">AI-powered face analysis</span>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px;">
+        <button id="cameraTab" class="tab-btn active" onclick="switchTab('camera')" style="padding: 10px; border: 2px solid var(--accent); border-radius: 10px; background: var(--accent); color: white; font-weight: 700; cursor: pointer;">📷 Camera</button>
+        <button id="uploadTab" class="tab-btn" onclick="switchTab('upload')" style="padding: 10px; border: 2px solid #ddd; border-radius: 10px; background: #f5f5f5; color: var(--ink); font-weight: 700; cursor: pointer;">📤 Upload</button>
+      </div>
+
+      <div id="cameraMode">
+        <div class="camera-wrap">
+          <video id="video" autoplay playsinline></video>
+          <canvas id="canvas" width="320" height="240"></canvas>
+        </div>
+        <button class="analyze-btn" onclick="capture()">Analyze My Face Now</button>
+      </div>
+
+      <div id="uploadMode" style="display: none;">
+        <input type="file" id="photoInput" accept="image/*" onchange="handlePhotoUpload(event)" style="display: block; margin-bottom: 10px; padding: 10px; border: 2px dashed var(--accent); border-radius: 10px; width: 100%; cursor: pointer;">
+        <img id="uploadedImage" style="display: none; width: 100%; border-radius: 14px; border: 1px solid var(--line); margin-bottom: 10px;">
+        <button id="analyzeUploadBtn" class="analyze-btn" onclick="analyzeUploadedPhoto()" style="display: none;">Analyze This Photo</button>
+      </div>
+
+      <p class="urgent">Popular choice today • Limited stock styles</p>
+    </section>
+
+    <section class="panel" id="resultSection" style="display:none;">
+      <h2 class="result-head" id="shapeLine"></h2>
+      <div class="confidence" id="confidenceLine"></div>
+      <div class="result-meta">Based on camera angle & lighting</div>
+      <div class="result-meta" id="trustLine"></div>
+
+      <div id="compareWrap"></div>
+
+      <h3 class="rec-title">Recommended Glasses Styles</h3>
+      <div class="rec-grid" id="recommendationGrid"></div>
+
+      <div class="cta-stack">
+        <a id="ctaMain" class="cta-btn main" href="https://your-link-1.com" target="_blank" rel="noopener noreferrer">🔥 Try These Frames</a>
+        <a id="ctaAlt" class="cta-btn alt" href="https://your-link-2.com" target="_blank" rel="noopener noreferrer">See Best Match</a>
+      </div>
+      <p class="foot-note">Face shape prediction is an estimate. Try recommended styles to compare fit.</p>
+    </section>
+  </main>
+
+  <script>
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    const uploadedImage = document.getElementById("uploadedImage");
+    const photoInput = document.getElementById("photoInput");
+    const analyzeUploadBtn = document.getElementById("analyzeUploadBtn");
+
+    const resultSection = document.getElementById("resultSection");
+    const shapeLine = document.getElementById("shapeLine");
+    const confidenceLine = document.getElementById("confidenceLine");
+    const trustLine = document.getElementById("trustLine");
+    const recommendationGrid = document.getElementById("recommendationGrid");
+    const ctaMain = document.getElementById("ctaMain");
+    const ctaAlt = document.getElementById("ctaAlt");
+
+    let landmarksGlobal = null;
+    let featureHistory = [];
+    let isProcessingFrame = false;
+    let primaryHistory = [];
+    let lastStablePrimary = null;
+    let cameraActive = true;
+    let camera = null;
+
+    const MAX_HISTORY = 24;
+    const MIN_VALID_SAMPLES = 5;
+    const FRONTAL_SCORE_MIN = 0.5;
+    const STABILITY_WINDOW = 10;
+    const PRIMARY_SMOOTH_WINDOW = 6;
+    const MIN_STABLE_RATIO = 0.6;
+
+    const shapeName = {
+      round: "Round",
+      square: "Square",
+      oval: "Oval",
+      long: "Long",
+      heart: "Heart",
+      diamond: "Diamond"
+    };
+
+    const avoidCatalog = {
+      round:   { bad: { frame: "Round Frames",         shape: "shape-round",    reason: "Makes your face look even wider and rounder" },
+                 good:{ frame: "Rectangle Frames",    shape: "shape-rect",     reason: "Adds sharp angles — slims the face instantly" } },
+      square:  { bad: { frame: "Square Frames",        shape: "shape-rect",     reason: "Doubles down on your strong jawline" },
+                 good:{ frame: "Oval Frames",          shape: "shape-oval",     reason: "Softens angular features for a balanced look" } },
+      oval:    { bad: { frame: "Tiny Micro Frames",    shape: "shape-round",    reason: "Gets lost on your well-proportioned face" },
+                 good:{ frame: "Wayfarer Frames",      shape: "shape-rect",     reason: "Complements your balanced features perfectly" } },
+      long:    { bad: { frame: "Narrow Tall Frames",   shape: "shape-tall",     reason: "Makes your face look even longer" },
+                 good:{ frame: "Wide Round Frames",    shape: "shape-wide",     reason: "Adds visual width — shortens the face length" } },
+      heart:   { bad: { frame: "Wide Cat-Eye Frames",  shape: "shape-cateye",   reason: "Draws attention to your wider forehead" },
+                 good:{ frame: "Bottom-Heavy Frames",  shape: "shape-browline", reason: "Balances the forehead with lower visual weight" } },
+      diamond: { bad: { frame: "Narrow Square Frames", shape: "shape-rect",     reason: "Makes narrow forehead and jaw more noticeable" },
+                 good:{ frame: "Cat-Eye Frames",       shape: "shape-cateye",   reason: "Highlights your cheekbones — your best feature" } }
+    };
+
+    const styleCatalog = {
+      round: [
+        { title: "Sharp Rectangle Frame", benefit: "Makes your face look slimmer", url: "https://www.aliexpress.com/item/1005012199955747.html", img: "images/glasses1.jpg" },
+        { title: "Classic Square Frame", benefit: "Adds stronger angles to soft contours", url: "https://detail.1688.com/offer/1029120557494.html", img: "images/glasses2.jpg" },
+        { title: "Flat Browline", benefit: "Creates a balanced upper-face line", url: "https://www.aliexpress.com/item/1005012205231065.html", img: "images/glasses3.jpg" }
+      ],
+      square: [
+        { title: "Lightweight Oval Frame", benefit: "Softens a strong jawline", url: "https://www.aliexpress.com/item/1005011990472877.html", img: "images/glasses4.jpg" },
+        { title: "Round Metal Frame", benefit: "Balances angular features", url: "https://www.aliexpress.com/item/1005011979785681.html", img: "images/glasses5.jpg" },
+        { title: "Thin Rim Aviator", benefit: "Adds lift without heaviness", url: "https://www.aliexpress.com/item/1005012205088482.html", img: "images/glasses6.jpg" }
+      ],
+      oval: [
+        { title: "Modern Wayfarer", benefit: "Universal fit with stylish definition", url: "https://www.aliexpress.com/item/1005011968946927.html", img: "images/glasses7.jpg" },
+        { title: "Minimalist Rectangle", benefit: "Clean everyday look", url: "https://www.aliexpress.com/item/1005011981924760.html", img: "images/glasses8.jpg" },
+        { title: "Refined Cat-Eye", benefit: "Adds personality and lift", url: "https://www.aliexpress.com/item/1005012207923910.html", img: "images/glasses9.jpg" }
+      ],
+      long: [
+        { title: "Oversized Round Frame", benefit: "Creates a shorter visual face length", url: "https://tryonsun.com/product/3515-extra-wide-fit-pilot-sunglasses-150mm/", img: "images/glasses10.jpg" },
+        { title: "Tall-Lens Acetate", benefit: "Adds vertical balance", url: "https://www.aliexpress.com/item/1005011957619976.html", img: "images/glasses11.jpg" },
+        { title: "Bold Browline", benefit: "Enhances width on upper face", url: "https://www.aliexpress.com/item/1005012204322863.html", img: "images/glasses12.jpg" }
+      ],
+      heart: [
+        { title: "Bottom-Heavy Rim", benefit: "Balances a wider forehead", url: "https://www.aliexpress.com/item/1005012192041721.html", img: "images/glasses13.jpg" },
+        { title: "Soft Oval Frame", benefit: "Keeps attention centered", url: "https://www.aliexpress.com/item/1005012205088482.html", img: "images/glasses14.jpg" },
+        { title: "Light Aviator", benefit: "Smooths top-heavy proportions", url: "https://www.aliexpress.com/item/1005011979785681.html", img: "images/glasses15.jpg" }
+      ],
+      diamond: [
+        { title: "Cat-Eye Slim Frame", benefit: "Highlights cheekbones elegantly", url: "https://www.aliexpress.com/item/1005012207923910.html", img: "images/glasses16.jpg" },
+        { title: "Oval Wire Frame", benefit: "Softens narrow forehead and jaw", url: "https://www.aliexpress.com/item/1005012205231065.html", img: "images/glasses17.jpg" },
+        { title: "Rimless Rectangle", benefit: "Keeps focus on your natural contours", url: "https://www.aliexpress.com/item/1005012199955747.html", img: "images/glasses18.jpg" }
+      ]
+    };
+
+    camera = new Camera(video, {
+      onFrame: async () => {
+        if (isProcessingFrame) return;
+        isProcessingFrame = true;
+        try {
+          await faceMesh.send({ image: video });
+        } finally {
+          isProcessingFrame = false;
+        }
+      },
+      width: 320,
+      height: 240
+    });
+    
+    camera.start();
+
+    const faceMesh = new FaceMesh({
+      locateFile: file => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`
+    });
+
+    faceMesh.setOptions({
+      maxNumFaces: 1,
+      refineLandmarks: true,
+      minDetectionConfidence: 0.6,
+      minTrackingConfidence: 0.6
+    });
+
+    faceMesh.onResults(results => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(results.image, 0, 0, canvas.width, canvas.height);
+
+      if (results.multiFaceLandmarks.length > 0) {
+        landmarksGlobal = results.multiFaceLandmarks[0];
+        const frameData = extractFrameData(landmarksGlobal);
+
+        if (frameData.isValid) {
+          featureHistory.push(frameData.features);
+          if (featureHistory.length > MAX_HISTORY) {
+            featureHistory.shift();
+          }
+        }
+      }
+    });
+
+    function getPoint(landmarks, index) {
+      return landmarks[index];
+    }
+
+    function dist(a, b) {
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    }
+
+    function angle(a, b, c) {
+      const ab = [a.x - b.x, a.y - b.y];
+      const cb = [c.x - b.x, c.y - b.y];
+      const dot = ab[0] * cb[0] + ab[1] * cb[1];
+      const magA = Math.hypot(ab[0], ab[1]);
+      const magB = Math.hypot(cb[0], cb[1]);
+      return Math.acos(dot / (magA * magB)) * (180 / Math.PI);
+    }
+
+    function clamp(value, min, max) {
+      return Math.max(min, Math.min(max, value));
+    }
+
+    function safeDivide(numerator, denominator, fallback = 0) {
+      if (!Number.isFinite(denominator) || denominator === 0) return fallback;
+      return numerator / denominator;
+    }
+
+    function median(values) {
+      if (!values.length) return 0;
+      const sorted = [...values].sort((a, b) => a - b);
+      const middle = Math.floor(sorted.length / 2);
+      return sorted.length % 2
+        ? sorted[middle]
+        : (sorted[middle - 1] + sorted[middle]) / 2;
+    }
+
+    function bell(value, target, sigma) {
+      const z = safeDivide(value - target, sigma, 0);
+      return Math.exp(-0.5 * z * z);
+    }
+
+    function extractFrameData(landmarks) {
+      const top = getPoint(landmarks, 10);
+      const chin = getPoint(landmarks, 152);
+
+      const left = getPoint(landmarks, 234);
+      const right = getPoint(landmarks, 454);
+
+      const cheekL = getPoint(landmarks, 93);
+      const cheekR = getPoint(landmarks, 323);
+
+      const jawL = getPoint(landmarks, 172);
+      const jawR = getPoint(landmarks, 397);
+
+      const foreheadL = getPoint(landmarks, 71);
+      const foreheadR = getPoint(landmarks, 301);
+
+      const eyeL = getPoint(landmarks, 33);
+      const eyeR = getPoint(landmarks, 263);
+      const nose = getPoint(landmarks, 1);
+
+      const faceHeight = dist(top, chin);
+      const faceWidth = dist(left, right);
+      const cheekWidth = dist(cheekL, cheekR);
+      const jawWidth = dist(jawL, jawR);
+      const foreheadWidth = dist(foreheadL, foreheadR);
+
+      const widthHeightRatio = safeDivide(faceWidth, faceHeight, 0);
+      const cheekToJaw = safeDivide(cheekWidth, jawWidth, 0);
+      const foreheadToJaw = safeDivide(foreheadWidth, jawWidth, 0);
+      const jawToFace = safeDivide(jawWidth, faceWidth, 0);
+      const faceHeightToWidth = safeDivide(faceHeight, faceWidth, 0);
+      const foreheadToCheek = safeDivide(foreheadWidth, cheekWidth, 0);
+
+      const jawAngle = angle(jawL, chin, jawR);
+      const chinCurvature = jawAngle;
+
+      const rollDeg = Math.abs(Math.atan2(eyeR.y - eyeL.y, eyeR.x - eyeL.x) * (180 / Math.PI));
+      const yawProxy = Math.abs(safeDivide(dist(nose, left) - dist(nose, right), faceWidth, 0));
+      const noseYRatio = safeDivide(nose.y - top.y, faceHeight, 0.5);
+      const pitchProxy = Math.abs(noseYRatio - 0.44);
+
+      const frontalScore = clamp(
+        1 - (rollDeg / 18) * 0.45 - (yawProxy / 0.16) * 0.4 - (pitchProxy / 0.22) * 0.3,
+        0,
+        1
+      );
+
+      const isFaceLargeEnough = faceHeight > 0.22;
+      const isValid = isFaceLargeEnough && frontalScore >= FRONTAL_SCORE_MIN && jawWidth > 0 && cheekWidth > 0;
+
+      return {
+        isValid,
+        features: {
+          widthHeightRatio,
+          cheekToJaw,
+          foreheadToJaw,
+          jawToFace,
+          faceHeightToWidth,
+          foreheadToCheek,
+          jawAngle,
+          chinCurvature,
+          frontalScore
+        }
+      };
+    }
+
+    function detectFaceShapePro(features) {
+      const {
+        widthHeightRatio,
+        cheekToJaw,
+        foreheadToJaw,
+        jawToFace,
+        faceHeightToWidth,
+        foreheadToCheek,
+        jawAngle,
+        frontalScore,
+        chinCurvature
+      } = features;
+
+      const chinAngle = chinCurvature || jawAngle;
+      const qualityWeight = 0.8 + frontalScore * 0.4;
+
+      const scores = {
+        round: 0,
+        square: 0,
+        oval: 0,
+        long: 0,
+        heart: 0,
+        diamond: 0
+      };
+
+      if (faceHeightToWidth > 1.32) {
+        scores.long = (8 + bell(faceHeightToWidth, 1.40, 0.14) * 4) * qualityWeight;
+        scores.oval = bell(faceHeightToWidth, 1.30, 0.12) * 2.0 * qualityWeight;
+        return scores;
+      }
+
+      scores.round += bell(widthHeightRatio, 1.0, 0.13) * 1.4;
+      scores.round += bell(cheekToJaw, 1.10, 0.08) * 2.8;
+      scores.round += bell(chinAngle, 146, 10) * 2.6;
+      scores.round += bell(foreheadToCheek, 0.98, 0.09) * 1.0;
+
+      if (chinAngle > 150 && cheekToJaw > 1.05) {
+        scores.round += 2.5;
+        scores.long *= 0.7;
+        scores.square *= 0.8;
+      }
+
+      scores.square += bell(widthHeightRatio, 0.97, 0.12) * 1.1;
+      scores.square += bell(cheekToJaw, 1.0, 0.055) * 3.0;
+      scores.square += bell(chinAngle, 132, 8) * 3.2;
+      scores.square += bell(jawToFace, 0.82, 0.065) * 1.4;
+
+      scores.oval += bell(widthHeightRatio, 0.86, 0.12) * 1.6;
+      scores.oval += bell(cheekToJaw, 1.05, 0.075) * 1.9;
+      scores.oval += bell(foreheadToJaw, 1.05, 0.09) * 2.2;
+      scores.oval += bell(chinAngle, 142, 11) * 1.6;
+
+      const roundOvalBridge =
+        bell(widthHeightRatio, 0.90, 0.16) * 1.0 +
+        bell(chinAngle, 145, 12) * 0.9;
+      scores.round += roundOvalBridge * 0.9;
+      scores.oval += roundOvalBridge * 1.0;
+
+      scores.long += bell(widthHeightRatio, 0.72, 0.10) * 1.1;
+      scores.long += bell(faceHeightToWidth, 1.40, 0.12) * 3.2;
+      scores.long += bell(chinAngle, 143, 10) * 0.5;
+
+      scores.heart += bell(foreheadToJaw, 1.17, 0.08) * 3.2;
+      scores.heart += bell(jawToFace, 0.62, 0.075) * 2.8;
+      scores.heart += bell(chinAngle, 140, 9) * 1.4;
+      scores.heart += bell(foreheadToCheek, 1.06, 0.085) * 1.0;
+
+      scores.diamond += bell(cheekToJaw, 1.16, 0.075) * 3.1;
+      scores.diamond += bell(foreheadToJaw, 0.90, 0.065) * 2.5;
+      scores.diamond += bell(jawToFace, 0.70, 0.065) * 1.6;
+      scores.diamond += bell(foreheadToCheek, 0.88, 0.075) * 1.0;
+
+      for (const key of Object.keys(scores)) {
+        scores[key] *= qualityWeight;
+      }
+
+      return scores;
+    }
+
+    function aggregateFeatures(samples) {
+      const validSamples = samples
+        .filter(item => item && item.frontalScore >= FRONTAL_SCORE_MIN)
+        .slice(-STABILITY_WINDOW);
+
+      if (!validSamples.length) {
+        return {
+          widthHeightRatio: 0,
+          cheekToJaw: 0,
+          foreheadToJaw: 0,
+          jawToFace: 0,
+          faceHeightToWidth: 0,
+          foreheadToCheek: 0,
+          jawAngle: 0,
+          chinCurvature: 0,
+          frontalScore: 0,
+          stableSampleCount: 0
+        };
+      }
+
+      const keys = Object.keys(validSamples[0]);
+      const aggregated = {};
+
+      for (const key of keys) {
+        aggregated[key] = median(validSamples.map(item => item[key]));
+      }
+
+      aggregated.stableSampleCount = validSamples.length;
+      return aggregated;
+    }
+
+    function getTopTwo(scores) {
+      return Object.entries(scores)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 2);
+    }
+
+    function getStablePrimary(currentPrimary, topTwo) {
+      primaryHistory.push(currentPrimary);
+      if (primaryHistory.length > PRIMARY_SMOOTH_WINDOW) {
+        primaryHistory.shift();
+      }
+
+      const counts = {};
+      for (const label of primaryHistory) {
+        counts[label] = (counts[label] || 0) + 1;
+      }
+
+      let bestLabel = currentPrimary;
+      let bestCount = 0;
+      for (const label of Object.keys(counts)) {
+        if (counts[label] > bestCount) {
+          bestLabel = label;
+          bestCount = counts[label];
+        }
+      }
+
+      const dominance = bestCount / primaryHistory.length;
+      const p1 = topTwo[0][1];
+      const p2 = topTwo[1] ? topTwo[1][1] : 0;
+      const margin = safeDivide(p1 - p2, p1 + p2, 0);
+
+      if (dominance < MIN_STABLE_RATIO && margin < 0.16 && lastStablePrimary) {
+        return lastStablePrimary;
+      }
+
+      lastStablePrimary = bestLabel;
+      return bestLabel;
+    }
+
+    function getRecommendations(primary, secondary) {
+      const seen = new Set();
+      const list = [];
+
+      const pushUnique = item => {
+        const key = item.title;
+        if (seen.has(key)) return;
+        seen.add(key);
+        list.push(item);
+      };
+
+      (styleCatalog[primary] || []).forEach(pushUnique);
+      (styleCatalog[secondary] || []).forEach(pushUnique);
+
+      return list.slice(0, 5);
+    }
+
+    function renderComparison(primary) {
+      const data = avoidCatalog[primary];
+      const wrap = document.getElementById("compareWrap");
+      if (!data || !wrap) return;
+      wrap.innerHTML =
+        '<h3 class="rec-title">Frames to Avoid vs. Choose</h3>' +
+        '<div class="compare-row">' +
+          '<div class="compare-card bad">' +
+            '<div class="frame-icon ' + data.bad.shape + '"></div>' +
+            '<div class="compare-verdict">❌ Avoid</div>' +
+            '<div class="compare-frame-name">' + data.bad.frame + '</div>' +
+            '<div class="compare-reason">' + data.bad.reason + '</div>' +
+          '</div>' +
+          '<div class="compare-card good">' +
+            '<div class="frame-icon ' + data.good.shape + '"></div>' +
+            '<div class="compare-verdict">✅ Choose This</div>' +
+            '<div class="compare-frame-name">' + data.good.frame + '</div>' +
+            '<div class="compare-reason">' + data.good.reason + '</div>' +
+          '</div>' +
+        '</div>';
+    }
+
+    function renderRecommendations(items) {
+      recommendationGrid.innerHTML = "";
+
+      const trustSets = [
+        ["ai", "AI Recommended", "fit", "Best for your face shape"],
+        ["pop", "Popular for daily wear", "ai", "AI Recommended"],
+        ["fit", "Best for your face shape", "pop", "Popular for daily wear"],
+        ["ai", "AI Recommended", "pop", "Popular for daily wear"],
+        ["fit", "Best for your face shape", "ai", "AI Recommended"]
+      ];
+
+      items.forEach((item, index) => {
+        const isBest = index === 0;
+        const card = document.createElement("article");
+        card.className = isBest ? "rec-card best-match" : "rec-card";
+
+        const [t1cls, t1txt, t2cls, t2txt] = trustSets[index % trustSets.length];
+        const imgSrc = item.img || "https://placehold.co/400x200/f5ede6/8a310d?text=Glasses";
+
+        let html = "";
+
+        if (isBest) {
+          html += '<div class="best-match-crown">⭐ Best Match</div>';
+        }
+
+        html +=
+          '<img class="rec-card-img" src="' + imgSrc + '" alt="' + item.title + '" loading="lazy">' +
+          '<div class="trust-labels">' +
+            '<span class="trust-label ' + t1cls + '">' + t1txt + '</span>' +
+            '<span class="trust-label ' + t2cls + '">' + t2txt + '</span>' +
+          '</div>' +
+          '<h4>' + item.title + '</h4>' +
+          '<p class="rec-benefit">' + item.benefit + '</p>' +
+          '<a class="style-btn" href="' + item.url + '" target="_blank" rel="noopener noreferrer">' +
+            (isBest ? '🔥 Try This Style' : 'Try This Style') +
+          '</a>';
+
+        card.innerHTML = html;
+        recommendationGrid.appendChild(card);
+      });
+    }
+
+    function capture() {
+      if (!landmarksGlobal) {
+        alert("No face detected. Please align your face and try again.");
+        return;
+      }
+
+      const sourceSamples = featureHistory.slice(-STABILITY_WINDOW);
+      if (sourceSamples.length < MIN_VALID_SAMPLES) {
+        resultSection.style.display = "block";
+        shapeLine.textContent = "Need a clearer angle first";
+        confidenceLine.textContent = "Confidence: --";
+        trustLine.textContent = "Hold still and face camera for 2-3 seconds.";
+        recommendationGrid.innerHTML = "";
+        return;
+      }
+
+      const features = aggregateFeatures(sourceSamples);
+      if (features.stableSampleCount < MIN_VALID_SAMPLES) {
+        resultSection.style.display = "block";
+        shapeLine.textContent = "Need more frontal samples";
+        confidenceLine.textContent = "Confidence: --";
+        trustLine.textContent = "Keep your head centered and avoid tilting.";
+        recommendationGrid.innerHTML = "";
+        return;
+      }
+
+      const scores = detectFaceShapePro(features);
+      const topTwo = getTopTwo(scores);
+
+      const primaryRaw = topTwo[0][0];
+      const primary = getStablePrimary(primaryRaw, topTwo);
+      const secondary = topTwo.find(([shape]) => shape !== primary)?.[0] || primary;
+
+      const p1 = topTwo[0][1];
+      const p2 = topTwo[1] ? topTwo[1][1] : 0;
+      const margin = safeDivide(p1 - p2, p1 + p2, 0);
+      const confidence = Math.round(clamp((margin * 0.65 + features.frontalScore * 0.35) * 100, 1, 99));
+
+      const recommendations = getRecommendations(primary, secondary);
+
+      shapeLine.textContent = "Your Face Shape (Estimated): " + shapeName[primary] + " / " + shapeName[secondary];
+      confidenceLine.textContent = "Confidence: " + confidence + "%";
+      trustLine.textContent = "Used by 10,000+ users • AI-powered face analysis";
+      resultSection.style.display = "block";
+
+      renderComparison(primary);
+      renderRecommendations(recommendations);
+
+      const best = recommendations[0] || { url: "https://your-link-1.com" };
+      const second = recommendations[1] || recommendations[0] || { url: "https://your-link-2.com" };
+      ctaMain.href = best.url;
+      ctaAlt.href = second.url;
+    }
+
+    function switchTab(tab) {
+      const cameraMode = document.getElementById("cameraMode");
+      const uploadMode = document.getElementById("uploadMode");
+      const cameraTabBtn = document.getElementById("cameraTab");
+      const uploadTabBtn = document.getElementById("uploadTab");
+
+      if (tab === "camera") {
+        cameraMode.style.display = "block";
+        uploadMode.style.display = "none";
+        cameraTabBtn.style.borderColor = "var(--accent)";
+        cameraTabBtn.style.backgroundColor = "#ef5b2a";
+        cameraTabBtn.style.color = "white";
+        uploadTabBtn.style.borderColor = "#ddd";
+        uploadTabBtn.style.backgroundColor = "#f5f5f5";
+        uploadTabBtn.style.color = "var(--ink)";
+        
+        if (!cameraActive) {
+          cameraActive = true;
+          if (camera) camera.start();
+        }
+      } else {
+        cameraMode.style.display = "none";
+        uploadMode.style.display = "block";
+        uploadTabBtn.style.borderColor = "#ef5b2a";
+        uploadTabBtn.style.backgroundColor = "#ef5b2a";
+        uploadTabBtn.style.color = "white";
+        cameraTabBtn.style.borderColor = "#ddd";
+        cameraTabBtn.style.backgroundColor = "#f5f5f5";
+        cameraTabBtn.style.color = "var(--ink)";
+        
+        if (cameraActive) {
+          cameraActive = false;
+          if (camera) camera.stop();
+        }
+      }
+    }
+
+    function handlePhotoUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        uploadedImage.src = e.target.result;
+        uploadedImage.style.display = "block";
+        analyzeUploadBtn.style.display = "block";
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function analyzeUploadedPhoto() {
+      if (!uploadedImage.src) {
+        alert("Please upload a photo first.");
+        return;
+      }
+
+      const img = new Image();
+      img.onload = () => {
+        featureHistory = [];
+        landmarksGlobal = null;
+        primaryHistory = [];
+        lastStablePrimary = null;
+        
+        // 多次分析同一张图片以积累足够的样本
+        let processCount = 0;
+        const maxProcesses = 6;
+        
+        const processImage = () => {
+          if (processCount >= maxProcesses) {
+            // 分析完成，检查结果
+            setTimeout(() => {
+              if (featureHistory.length >= MIN_VALID_SAMPLES && landmarksGlobal) {
+                capture();
+              } else {
+                alert("Could not analyze face clearly. Please try:\n- A frontal face photo\n- Good lighting\n- Clear face visibility");
+              }
+            }, 100);
+            return;
+          }
+          
+          isProcessingFrame = true;
+          faceMesh.send({ image: img }).then(() => {
+            isProcessingFrame = false;
+            processCount++;
+            setTimeout(processImage, 50);
+          }).catch(err => {
+            isProcessingFrame = false;
+            processCount++;
+            setTimeout(processImage, 50);
+          });
+        };
+        
+        processImage();
+      };
+      img.src = uploadedImage.src;
+    }
+  </script>
+</body>
+</html>
